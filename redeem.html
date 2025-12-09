@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Redeem Coupon — Smart Trash Bin</title>
+
+<style>
+  :root{--bg:#eef6fb;--card:#fff;--accent:#0a4d7c;--muted:#486674}
+  [data-theme="dark"]{--bg:#07101a;--card:#071620;--accent:#4fb3ff;--muted:#9fbfdc}
+  body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial;background:var(--bg);color:#042233;display:flex;align-items:center;justify-content:center;height:100vh;padding:20px}
+  .card{max-width:680px;width:100%;background:var(--card);border-radius:14px;padding:20px;box-shadow:0 12px 36px rgba(2,6,23,.08)}
+  h2{margin:0 0 8px 0}
+  .muted{color:var(--muted)}
+  #result{margin-top:12px;padding:12px;border-radius:10px;border:1px solid rgba(0,0,0,0.04)}
+  #redeemBtn{background:linear-gradient(180deg,var(--accent),#0b6ba7);color:white;padding:10px;border-radius:10px;border:none;font-weight:700;cursor:pointer}
+  .success{background:linear-gradient(90deg,#e6ffef,#e6fff5);border:1px solid #8be0b7}
+  .fail{background:#fff1f1;border:1px solid #f1b5b5}
+  .small{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body data-theme="light">
+  <div class="card">
+    <h2>Redeem Coupon</h2>
+    <p class="small">Paste or open a link that contains <code>?code=YOURCODE</code>. This page validates the coupon from local history (or Firebase if enabled).</p>
+
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <input id="codeInput" type="text" placeholder="Enter coupon code" style="flex:1;padding:10px;border-radius:8px;border:1px solid rgba(0,0,0,0.06)"/>
+      <button id="redeemBtn">Validate & Redeem</button>
+    </div>
+
+    <div id="result" class="muted small">Ready to validate a coupon.</div>
+  </div>
+
+<script>
+/* Redeem logic:
+   - Reads ?code= from URL if present and auto-validates
+   - Checks localStorage 'smartTrash_coupons'
+   - If found and not redeemed -> marks redeemed and shows details
+   - Otherwise shows not found or already redeemed
+*/
+
+/* Firebase option mirror (same toggle logic as index.html) */
+let FIREBASE_ENABLED = false;
+const firebaseConfig = {}; // paste same config in here if you enabled it in index.html
+
+function el(id){return document.getElementById(id)}
+function loadLocal(){ try{return JSON.parse(localStorage.getItem('smartTrash_coupons')||'[]')}catch(e){return []}}
+function saveLocal(list){ localStorage.setItem('smartTrash_coupons', JSON.stringify(list))}
+
+function getQueryParam(name){
+  const params = new URLSearchParams(location.search);
+  return params.get(name);
+}
+
+async function init(){
+  const codeFromUrl = getQueryParam('code');
+  if(codeFromUrl){
+    el('codeInput').value = codeFromUrl;
+    // small delay to allow rendering
+    setTimeout(()=> validateAndRedeem(codeFromUrl), 120);
+  }
+}
+
+function showResult(html, type='info'){
+  const r = el('result');
+  r.className = '';
+  if(type==='success') r.classList.add('success');
+  if(type==='fail') r.classList.add('fail');
+  r.innerHTML = html;
+}
+
+function validateAndRedeem(code){
+  const list = loadLocal();
+  const foundIndex = list.findIndex(c=> c.id === code);
+  if(foundIndex === -1){
+    showResult(`<div><strong>Coupon not found</strong><div class="small">This code wasn't found in your local history. Make sure you used the same device that generated the coupon, or enable Firebase for cross-device redemption.</div></div>`, 'fail');
+    return;
+  }
+  const item = list[foundIndex];
+  if(item.redeemed){
+    showResult(`<div><strong>Already redeemed</strong><div class="small">This coupon was already redeemed on ${new Date(item.redeemedAt||item.updatedAt||item.createdAt).toLocaleString()}.</div></div>`, 'fail');
+    return;
+  }
+
+  // Mark redeemed
+  item.redeemed = true;
+  item.redeemedAt = new Date().toISOString();
+  list[foundIndex] = item;
+  saveLocal(list);
+
+  // Optionally: if FIREBASE_ENABLED, update Firestore record here (not implemented unless configured)
+
+  showResult(`<div><strong>✅ Coupon Valid</strong>
+    <div class="small">Name: ${item.name} · Reward: ${item.rewardValue}</div>
+    <div style="margin-top:8px"><em>Redeemed successfully.</em></div>
+  </div>`, 'success');
+}
+
+el('redeemBtn').addEventListener('click', ()=>{
+  const code = el('codeInput').value.trim();
+  if(!code) { alert('Please enter a code'); return; }
+  validateAndRedeem(code);
+});
+
+init();
+</script>
+</body>
+</html>
